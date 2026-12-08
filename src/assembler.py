@@ -51,21 +51,56 @@ def parse_program(source):
     return program
 
 
-def main(argv=None):
-    """Вывести промежуточное представление исходной программы."""
-    parser = argparse.ArgumentParser(description="Ассемблер УВМ: этап 1")
-    parser.add_argument("source")
-    parser.add_argument("output")
-    parser.add_argument("-t", "--test", action="store_true")
-    args = parser.parse_args(argv)
-    try:
-        source = Path(args.source).read_text(encoding="utf-8-sig")
-        program = parse_program(json.loads(source))
-    except (OSError, ValueError) as error:
-        parser.exit(EXIT_ERROR, f"Ошибка: {error}\n")
-    if args.test:
+def encode(instruction):
+    """Упаковать поля A и B в 3 или 5 байт в порядке little-endian."""
+    opcode, operand = instruction["A"], instruction["B"]
+    if type(opcode) is not int or opcode not in LAYOUTS:
+        raise ValueError(f"Неизвестный код операции: {opcode!r}")
+    width, size = LAYOUTS[opcode]
+    if type(operand) is not int or not 0 <= operand < (1 << width):
+        raise ValueError("Поле B выходит за допустимые границы")
+    word = opcode | (operand << OPCODE_BITS)
+    return word.to_bytes(size, BYTE_ORDER)
+
+
+def format_bytes(chunk):
+    """Представить машинный код в формате тестов методички."""
+    return ", ".join(f"0x{byte:02X}" for byte in chunk)
+
+
+def assemble(source, output, test=False, fields=False):
+    """Прочитать JSON, собрать бинарный файл и вывести статистику."""
+    source_text = Path(source).read_text(encoding="utf-8-sig")
+    program = parse_program(json.loads(source_text))
+    chunks = [encode(instruction) for instruction in program]
+    data = b"".join(chunks)
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(data)
+    print(f"Размер двоичного файла: {len(data)} байт")
+    if fields:
         for instruction in program:
             print(f"A={instruction['A']}, B={instruction['B']}")
+    if test:
+        for chunk in chunks:
+            print(format_bytes(chunk))
+    return data
+
+
+def main(argv=None):
+    """Обработать аргументы CLI и сообщить об ошибках без traceback."""
+    parser = argparse.ArgumentParser(description="Ассемблер УВМ: вариант 8")
+    parser.add_argument("source", help="Исходный JSON-файл")
+    parser.add_argument("output", help="Выходной бинарный файл")
+    parser.add_argument("-t", "--test", action="store_true",
+                        help="Вывести байты каждой команды (этап 2)")
+    parser.add_argument("--fields", action="store_true",
+                        help="Вывести поля A и B (этап 1)")
+    args = parser.parse_args(argv)
+    try:
+        assemble(args.source, args.output, args.test, args.fields)
+    except (OSError, ValueError) as error:
+        parser.exit(EXIT_ERROR, f"Ошибка: {error}\n")
     return EXIT_OK
 
 
