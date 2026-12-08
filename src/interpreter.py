@@ -59,6 +59,7 @@ class Machine:
             OP_LOAD: self.load,
             OP_READ: self.read,
             OP_WRITE: self.write,
+            OP_POPCNT: self.popcnt,
         }
 
     def load(self, value):
@@ -73,12 +74,13 @@ class Machine:
         """Записать аккумулятор по адресу B."""
         self.memory[address] = self.accumulator
 
+    def popcnt(self, address):
+        """Записать число единичных битов, не меняя аккумулятор."""
+        self.memory[address] = bin(self.accumulator).count("1")
+
     def execute(self, instruction):
         """Выполнить команду из промежуточного представления."""
-        handler = self.handlers.get(instruction["A"])
-        if handler is None:
-            raise ValueError("Команда пока не реализована")
-        handler(instruction["B"])
+        self.handlers[instruction["A"]](instruction["B"])
 
     def run(self):
         """Выполнить все команды до конца бинарного файла."""
